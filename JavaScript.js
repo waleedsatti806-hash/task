@@ -1,167 +1,146 @@
-﻿const api = "Handler1.ashx";
+﻿const API = "Handler1.ashx";
 
-async function fetchData(action, params = {}) {
-    params.action = action;
-    const res = await fetch(api + "?" + new URLSearchParams(params));
+// Generic API caller
+async function api(action, data = {}) {
+    const res = await fetch(API, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ action, ...data })
+    });
     return res.json();
 }
 
-function refreshStudents() {
-    fetchData("getStudents").then(data => {
-        const tbody = document.querySelector("#studentsTable tbody");
-        tbody.innerHTML = "";
-        data.forEach(s => {
-            tbody.innerHTML += `
-        <tr>
-          <td>${s.student_id}</td>
-          <td>${s.rollno}</td>
-          <td>${s.name}</td>
-          <td>${s.grade}</td>
-          <td>
-            <button class="btn btn-sm btn-warning" onclick="editStudent(${s.student_id},'${s.rollno}','${s.name}','${s.grade}')">Edit</button>
-            <button class="btn btn-sm btn-danger" onclick="deleteStudent(${s.student_id})">Delete</button>
-          </td>
-        </tr>`;
-        });
+/* ========== STUDENTS ========== */
+async function loadStudents() {
+    const data = await api("getStudents");
+    const tbody = document.querySelector("#studentTable tbody");
+    tbody.innerHTML = "";
+    data.forEach(s => {
+        tbody.innerHTML += `
+      <tr>
+        <td>${s.student_id}</td>
+        <td>${s.rollno}</td>
+        <td>${s.name}</td>
+        <td>${s.grade || ""}</td>
+        <td>
+          <button class="btn btn-sm btn-warning" onclick="editStudent(${s.student_id},'${s.rollno}','${s.name}','${s.grade || ""}')">Edit</button>
+          <button class="btn btn-sm btn-danger" onclick="deleteStudent(${s.student_id})">Delete</button>
+        </td>
+      </tr>`;
     });
+    loadAssignFormOptions();
 }
 
-function refreshCourses() {
-    fetchData("getCourses").then(data => {
-        const tbody = document.querySelector("#coursesTable tbody");
-        tbody.innerHTML = "";
-        data.forEach(c => {
-            tbody.innerHTML += `
-        <tr>
-          <td>${c.course_id}</td>
-          <td>${c.course_code}</td>
-          <td>${c.course_name}</td>
-          <td>${c.credits}</td>
-          <td>
-            <button class="btn btn-sm btn-warning" onclick="editCourse(${c.course_id},'${c.course_code}','${c.course_name}','${c.credits}')">Edit</button>
-            <button class="btn btn-sm btn-danger" onclick="deleteCourse(${c.course_id})">Delete</button>
-          </td>
-        </tr>`;
-        });
-    });
-}
-
-function refreshAssignments() {
-    fetchData("getAssignments").then(data => {
-        const tbody = document.querySelector("#assignmentsTable tbody");
-        tbody.innerHTML = "";
-        data.forEach(a => {
-            tbody.innerHTML += `
-        <tr>
-          <td>${a.id}</td>
-          <td>${a.student_name}</td>
-          <td>${a.course_name}</td>
-          <td>
-            <button class="btn btn-sm btn-danger" onclick="deleteAssignment(${a.id})">Unassign</button>
-          </td>
-        </tr>`;
-        });
-    });
-}
-
-// ---- Students ----
-function showStudentForm() {
-    document.getElementById("formTitle").innerText = "Add Student";
-    document.getElementById("formBody").innerHTML = `
-    <input class="form-control mb-2" name="rollno" placeholder="Roll No">
-    <input class="form-control mb-2" name="name" placeholder="Name">
-    <input class="form-control mb-2" name="grade" placeholder="Grade">`;
-    document.getElementById("formSaveBtn").onclick = async () => {
-        const form = new FormData(document.querySelector("#formBody"));
-        await fetchData("addStudent", Object.fromEntries(form));
-        refreshStudents();
-        bootstrap.Modal.getInstance(document.getElementById("formModal")).hide();
-    };
-    new bootstrap.Modal(document.getElementById("formModal")).show();
-}
+document.querySelector("#studentForm").onsubmit = async e => {
+    e.preventDefault();
+    const data = Object.fromEntries(new FormData(e.target).entries());
+    const action = data.student_id ? "editStudent" : "addStudent";
+    const res = await api(action, data);
+    if (res.success) { e.target.reset(); loadStudents(); }
+    else alert(res.error);
+};
 
 function editStudent(id, rollno, name, grade) {
-    document.getElementById("formTitle").innerText = "Edit Student";
-    document.getElementById("formBody").innerHTML = `
-    <input type="hidden" name="student_id" value="${id}">
-    <input class="form-control mb-2" name="rollno" value="${rollno}">
-    <input class="form-control mb-2" name="name" value="${name}">
-    <input class="form-control mb-2" name="grade" value="${grade}">`;
-    document.getElementById("formSaveBtn").onclick = async () => {
-        const form = new FormData(document.querySelector("#formBody"));
-        await fetchData("editStudent", Object.fromEntries(form));
-        refreshStudents();
-        bootstrap.Modal.getInstance(document.getElementById("formModal")).hide();
-    };
-    new bootstrap.Modal(document.getElementById("formModal")).show();
+    const f = document.querySelector("#studentForm");
+    f.student_id.value = id;
+    f.rollno.value = rollno;
+    f.name.value = name;
+    f.grade.value = grade;
 }
 
-function deleteStudent(id) {
-    fetchData("deleteStudent", { student_id: id }).then(refreshStudents);
+async function deleteStudent(id) {
+    if (!confirm("Delete student?")) return;
+    const res = await api("deleteStudent", { student_id: id });
+    if (res.success) loadStudents(); else alert(res.error);
 }
 
-// ---- Courses ----
-function showCourseForm() {
-    document.getElementById("formTitle").innerText = "Add Course";
-    document.getElementById("formBody").innerHTML = `
-    <input class="form-control mb-2" name="course_code" placeholder="Code">
-    <input class="form-control mb-2" name="course_name" placeholder="Name">
-    <input class="form-control mb-2" name="credits" placeholder="Credits">`;
-    document.getElementById("formSaveBtn").onclick = async () => {
-        const form = new FormData(document.querySelector("#formBody"));
-        await fetchData("addCourse", Object.fromEntries(form));
-        refreshCourses();
-        bootstrap.Modal.getInstance(document.getElementById("formModal")).hide();
-    };
-    new bootstrap.Modal(document.getElementById("formModal")).show();
+/* ========== COURSES ========== */
+async function loadCourses() {
+    const data = await api("getCourses");
+    const tbody = document.querySelector("#courseTable tbody");
+    tbody.innerHTML = "";
+    data.forEach(c => {
+        tbody.innerHTML += `
+      <tr>
+        <td>${c.course_id}</td>
+        <td>${c.course_code}</td>
+        <td>${c.course_name}</td>
+        <td>${c.credits}</td>
+        <td>
+          <button class="btn btn-sm btn-warning" onclick="editCourse(${c.course_id},'${c.course_code}','${c.course_name}',${c.credits})">Edit</button>
+          <button class="btn btn-sm btn-danger" onclick="deleteCourse(${c.course_id})">Delete</button>
+        </td>
+      </tr>`;
+    });
+    loadAssignFormOptions();
 }
+
+document.querySelector("#courseForm").onsubmit = async e => {
+    e.preventDefault();
+    const data = Object.fromEntries(new FormData(e.target).entries());
+    const action = data.course_id ? "editCourse" : "addCourse";
+    const res = await api(action, data);
+    if (res.success) { e.target.reset(); loadCourses(); }
+    else alert(res.error);
+};
 
 function editCourse(id, code, name, credits) {
-    document.getElementById("formTitle").innerText = "Edit Course";
-    document.getElementById("formBody").innerHTML = `
-    <input type="hidden" name="course_id" value="${id}">
-    <input class="form-control mb-2" name="course_code" value="${code}">
-    <input class="form-control mb-2" name="course_name" value="${name}">
-    <input class="form-control mb-2" name="credits" value="${credits}">`;
-    document.getElementById("formSaveBtn").onclick = async () => {
-        const form = new FormData(document.querySelector("#formBody"));
-        await fetchData("editCourse", Object.fromEntries(form));
-        refreshCourses();
-        bootstrap.Modal.getInstance(document.getElementById("formModal")).hide();
-    };
-    new bootstrap.Modal(document.getElementById("formModal")).show();
+    const f = document.querySelector("#courseForm");
+    f.course_id.value = id;
+    f.course_code.value = code;
+    f.course_name.value = name;
+    f.credits.value = credits;
 }
 
-function deleteCourse(id) {
-    fetchData("deleteCourse", { course_id: id }).then(refreshCourses);
+async function deleteCourse(id) {
+    if (!confirm("Delete course?")) return;
+    const res = await api("deleteCourse", { course_id: id });
+    if (res.success) { loadCourses(); loadAssignments(); }
+    else alert(res.error);
 }
 
-// ---- Assignments ----
-function showAssignForm() {
-    Promise.all([fetchData("getStudents"), fetchData("getCourses")]).then(([students, courses]) => {
-        document.getElementById("formTitle").innerText = "Assign Course";
-        document.getElementById("formBody").innerHTML = `
-      <select class="form-control mb-2" name="student_id">
-        ${students.map(s => `<option value="${s.student_id}">${s.name}</option>`).join("")}
-      </select>
-      <select class="form-control mb-2" name="course_id">
-        ${courses.map(c => `<option value="${c.course_id}">${c.course_name}</option>`).join("")}
-      </select>`;
-        document.getElementById("formSaveBtn").onclick = async () => {
-            const form = new FormData(document.querySelector("#formBody"));
-            await fetchData("assignCourse", Object.fromEntries(form));
-            refreshAssignments();
-            bootstrap.Modal.getInstance(document.getElementById("formModal")).hide();
-        };
-        new bootstrap.Modal(document.getElementById("formModal")).show();
+/* ========== ASSIGNMENTS ========== */
+async function loadAssignments() {
+    const data = await api("getAssignments");
+    const tbody = document.querySelector("#assignTable tbody");
+    tbody.innerHTML = "";
+    data.forEach(a => {
+        tbody.innerHTML += `
+      <tr>
+        <td>${a.student_name}</td>
+        <td>${a.course_name}</td>
+        <td>
+          <button class="btn btn-sm btn-danger" onclick="deleteAssignment(${a.student_id},${a.course_id})">Remove</button>
+        </td>
+      </tr>`;
     });
 }
 
-function deleteAssignment(id) {
-    fetchData("deleteAssignment", { id }).then(refreshAssignments);
+document.querySelector("#assignForm").onsubmit = async e => {
+    e.preventDefault();
+    const data = Object.fromEntries(new FormData(e.target).entries());
+    const res = await api("assignCourse", data);
+    if (res.success) { e.target.reset(); loadAssignments(); }
+    else alert(res.error);
+};
+
+async function deleteAssignment(sid, cid) {
+    if (!confirm("Unassign course?")) return;
+    const res = await api("deleteAssignment", { student_id: sid, course_id: cid });
+    if (res.success) loadAssignments(); else alert(res.error);
 }
 
-// Initial load
-refreshStudents();
-refreshCourses();
-refreshAssignments();
+/* ========== SELECT BOX OPTIONS ========== */
+async function loadAssignFormOptions() {
+    const students = await api("getStudents");
+    const courses = await api("getCourses");
+    const sSel = document.querySelector("#assignForm select[name=student_id]");
+    const cSel = document.querySelector("#assignForm select[name=course_id]");
+    sSel.innerHTML = students.map(s => `<option value="${s.student_id}">${s.name}</option>`).join("");
+    cSel.innerHTML = courses.map(c => `<option value="${c.course_id}">${c.course_name}</option>`).join("");
+}
+
+/* INITIAL LOAD */
+loadStudents();
+loadCourses();
+loadAssignments();

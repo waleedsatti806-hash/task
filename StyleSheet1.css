@@ -1,11 +1,51 @@
 ﻿body {
-    background: #f8f9fa;
+    font-family: Arial, sans-serif;
+    margin: 20px;
+    background: #f9f9f9;
 }
 
 h1 {
-    font-weight: bold;
+    text-align: center;
+    color: #333;
 }
 
-.table th, .table td {
-    vertical-align: middle;
+section {
+    margin: 20px auto;
+    padding: 20px;
+    background: #fff;
+    border-radius: 8px;
+    max-width: 900px;
+    box-shadow: 0 2px 5px rgba(0,0,0,0.1);
 }
+
+form input, form select, form button {
+    margin: 5px;
+    padding: 8px;
+}
+
+table {
+    width: 100%;
+    border-collapse: collapse;
+    margin-top: 10px;
+}
+
+table, th, td {
+    border: 1px solid #ddd;
+}
+
+th, td {
+    padding: 8px;
+    text-align: center;
+}
+
+button {
+    background: #007bff;
+    color: white;
+    border: none;
+    border-radius: 4px;
+    cursor: pointer;
+}
+
+    button:hover {
+        background: #0056b3;
+    }

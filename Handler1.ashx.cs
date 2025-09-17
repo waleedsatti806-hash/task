@@ -3,268 +3,179 @@ using System.Web;
 using System.Data;
 using MySql.Data.MySqlClient;
 using System.Web.Script.Serialization;
+using System.IO;
 using System.Collections.Generic;
 
-public class Handler1 : IHttpHandler
+namespace Task1
 {
-    private string connStr = System.Configuration.ConfigurationManager
-        .ConnectionStrings["studentrecordConnectionString"].ConnectionString;
-
-    public void ProcessRequest(HttpContext context)
+    public class Handler1 : IHttpHandler
     {
-        context.Response.ContentType = "application/json";
-        context.Response.AddHeader("Access-Control-Allow-Origin", "*");
-        context.Response.AddHeader("Access-Control-Allow-Methods", "GET, POST, OPTIONS");
-        context.Response.AddHeader("Access-Control-Allow-Headers", "Content-Type");
+        private string connStr = System.Configuration.ConfigurationManager
+            .ConnectionStrings["studentrecordConnectionString"].ConnectionString;
 
-        if (context.Request.HttpMethod == "OPTIONS")
+        public void ProcessRequest(HttpContext context)
         {
-            context.Response.StatusCode = 200;
-            return;
-        }
+            context.Response.ContentType = "application/json";
 
-        string action = context.Request["action"];
-        var serializer = new JavaScriptSerializer();
-
-        try
-        {
-            switch (action)
+            // Read JSON body
+            string body;
+            using (var reader = new StreamReader(context.Request.InputStream))
             {
-                // Students
-                case "getStudents": context.Response.Write(serializer.Serialize(GetStudents())); break;
-                case "addStudent": context.Response.Write(serializer.Serialize(AddStudent(context))); break;
-                case "editStudent": context.Response.Write(serializer.Serialize(EditStudent(context))); break;
-                case "deleteStudent": context.Response.Write(serializer.Serialize(DeleteStudent(context))); break;
-
-                // Courses
-                case "getCourses": context.Response.Write(serializer.Serialize(GetCourses())); break;
-                case "addCourse": context.Response.Write(serializer.Serialize(AddCourse(context))); break;
-                case "editCourse": context.Response.Write(serializer.Serialize(EditCourse(context))); break;
-                case "deleteCourse": context.Response.Write(serializer.Serialize(DeleteCourse(context))); break;
-
-                // Assignments
-                case "getAssignments": context.Response.Write(serializer.Serialize(GetAssignments())); break;
-                case "assignCourse": context.Response.Write(serializer.Serialize(AssignCourse(context))); break;
-                case "deleteAssignment": context.Response.Write(serializer.Serialize(DeleteAssignment(context))); break;
-
-                default:
-                    context.Response.Write(serializer.Serialize(new { success = false, error = "Unknown action" }));
-                    break;
+                body = reader.ReadToEnd();
             }
-        }
-        catch (Exception ex)
-        {
-            context.Response.Write(serializer.Serialize(new { success = false, error = ex.Message }));
-        }
-    }
 
-    // ---------- Students ----------
-    private List<object> GetStudents()
-    {
-        var list = new List<object>();
-        using (var conn = new MySqlConnection(connStr))
-        {
-            conn.Open();
-            var cmd = new MySqlCommand("SELECT * FROM students", conn);
-            var rdr = cmd.ExecuteReader();
-            while (rdr.Read())
+            var serializer = new JavaScriptSerializer();
+            var data = serializer.Deserialize<Dictionary<string, object>>(body);
+
+            string action = data.ContainsKey("action") ? data["action"].ToString() : "";
+
+            try
             {
-                list.Add(new
+                switch (action)
                 {
-                    student_id = rdr["student_id"],
-                    rollno = rdr["rollno"],
-                    name = rdr["name"],
-                    grade = rdr["grade"]
-                });
+                    /* ========== STUDENTS ========== */
+                    case "getStudents":
+                        context.Response.Write(serializer.Serialize(GetStudents()));
+                        break;
+
+                    case "addStudent":
+
+                        ExecNonQuery("INSERT INTO students (rollno, name, grade) VALUES (@rollno,@name,@grade)",
+                            ("@rollno", data["rollno"]), ("@name", data["name"]), ("@grade", data["grade"]));
+                        context.Response.Write("{\"success\":true}");
+                        break;
+
+                    case "editStudent":
+                        ExecNonQuery("UPDATE students SET rollno=@rollno, name=@name, grade=@grade WHERE student_id=@id",
+                            ("@rollno", data["rollno"]), ("@name", data["name"]), ("@grade", data["grade"]), ("@id", data["student_id"]));
+                        context.Response.Write("{\"success\":true}");
+                        break;
+
+                    case "deleteStudent":
+                        ExecNonQuery("DELETE FROM students WHERE student_id=@id",
+                            ("@id", data["student_id"]));
+                        context.Response.Write("{\"success\":true}");
+                        break;
+
+                    /* ========== COURSES ========== */
+                    case "getCourses":
+                        context.Response.Write(serializer.Serialize(GetCourses()));
+                        break;
+
+                    case "addCourse":
+                        ExecNonQuery("INSERT INTO courses (course_code, course_name, credits) VALUES (@code,@name,@credits)",
+                            ("@code", data["course_code"]), ("@name", data["course_name"]), ("@credits", data["credits"]));
+                        context.Response.Write("{\"success\":true}");
+                        break;
+
+                    case "editCourse":
+                        ExecNonQuery("UPDATE courses SET course_code=@code, course_name=@name, credits=@credits WHERE course_id=@id",
+                            ("@code", data["course_code"]), ("@name", data["course_name"]), ("@credits", data["credits"]), ("@id", data["course_id"]));
+                        context.Response.Write("{\"success\":true}");
+                        break;
+
+                    case "deleteCourse":
+                        ExecNonQuery("DELETE FROM courses WHERE course_id=@id",
+                            ("@id", data["course_id"]));
+                        context.Response.Write("{\"success\":true}");
+                        break;
+
+                    /* ========== ASSIGNMENTS ========== */
+                    case "getAssignments":
+                        context.Response.Write(serializer.Serialize(GetAssignments()));
+                        break;
+
+                    case "assignCourse":
+                        ExecNonQuery("INSERT INTO student_courses (student_id, course_id) VALUES (@sid,@cid)",
+                            ("@sid", data["student_id"]), ("@cid", data["course_id"]));
+                        context.Response.Write("{\"success\":true}");
+                        break;
+
+                    case "deleteAssignment":
+                        ExecNonQuery("DELETE FROM student_courses WHERE student_id=@sid AND course_id=@cid",
+                            ("@sid", data["student_id"]), ("@cid", data["course_id"]));
+                        context.Response.Write("{\"success\":true}");
+                        break;
+
+                    default:
+                        context.Response.Write("{\"error\":\"Unknown action\"}");
+                        break;
+                }
             }
-        }
-        return list;
-    }
-
-    private object AddStudent(HttpContext ctx)
-    {
-        string rollno = ctx.Request["rollno"];
-        string name = ctx.Request["name"];
-        string grade = ctx.Request["grade"];
-        using (var conn = new MySqlConnection(connStr))
-        {
-            conn.Open();
-            var cmd = new MySqlCommand("INSERT INTO students (rollno,name,grade) VALUES (@r,@n,@g)", conn);
-            cmd.Parameters.AddWithValue("@r", rollno);
-            cmd.Parameters.AddWithValue("@n", name);
-            cmd.Parameters.AddWithValue("@g", grade);
-            cmd.ExecuteNonQuery();
-        }
-        return new { success = true };
-    }
-
-    private object EditStudent(HttpContext ctx)
-    {
-        string id = ctx.Request["student_id"];
-        string rollno = ctx.Request["rollno"];
-        string name = ctx.Request["name"];
-        string grade = ctx.Request["grade"];
-        using (var conn = new MySqlConnection(connStr))
-        {
-            conn.Open();
-            var cmd = new MySqlCommand("UPDATE students SET rollno=@r,name=@n,grade=@g WHERE student_id=@id", conn);
-            cmd.Parameters.AddWithValue("@r", rollno);
-            cmd.Parameters.AddWithValue("@n", name);
-            cmd.Parameters.AddWithValue("@g", grade);
-            cmd.Parameters.AddWithValue("@id", id);
-            cmd.ExecuteNonQuery();
-        }
-        return new { success = true };
-    }
-
-    private object DeleteStudent(HttpContext ctx)
-    {
-        string id = ctx.Request["student_id"];
-        using (var conn = new MySqlConnection(connStr))
-        {
-            conn.Open();
-            // First remove assignments to avoid foreign key conflict
-            var cmd1 = new MySqlCommand("DELETE FROM student_courses WHERE student_id=@id", conn);
-            cmd1.Parameters.AddWithValue("@id", id);
-            cmd1.ExecuteNonQuery();
-
-            var cmd2 = new MySqlCommand("DELETE FROM students WHERE student_id=@id", conn);
-            cmd2.Parameters.AddWithValue("@id", id);
-            cmd2.ExecuteNonQuery();
-        }
-        return new { success = true };
-    }
-
-    // ---------- Courses ----------
-    private List<object> GetCourses()
-    {
-        var list = new List<object>();
-        using (var conn = new MySqlConnection(connStr))
-        {
-            conn.Open();
-            var cmd = new MySqlCommand("SELECT * FROM courses", conn);
-            var rdr = cmd.ExecuteReader();
-            while (rdr.Read())
+            catch (Exception ex)
             {
-                list.Add(new
-                {
-                    course_id = rdr["course_id"],
-                    course_code = rdr["course_code"],
-                    course_name = rdr["course_name"],
-                    credits = rdr["credits"]
-                });
+                context.Response.Write("{\"error\":\"" + ex.Message.Replace("\"", "'") + "\"}");
             }
         }
-        return list;
-    }
 
-    private object AddCourse(HttpContext ctx)
-    {
-        string code = ctx.Request["course_code"];
-        string name = ctx.Request["course_name"];
-        string credits = ctx.Request["credits"];
-        using (var conn = new MySqlConnection(connStr))
+        /* ---------- Helpers ---------- */
+        private List<Dictionary<string, object>> GetStudents()
         {
-            conn.Open();
-            var cmd = new MySqlCommand("INSERT INTO courses (course_code,course_name,credits) VALUES (@c,@n,@cr)", conn);
-            cmd.Parameters.AddWithValue("@c", code);
-            cmd.Parameters.AddWithValue("@n", name);
-            cmd.Parameters.AddWithValue("@cr", credits);
-            cmd.ExecuteNonQuery();
+            return ExecQuery("SELECT * FROM students");
         }
-        return new { success = true };
-    }
 
-    private object EditCourse(HttpContext ctx)
-    {
-        string id = ctx.Request["course_id"];
-        string code = ctx.Request["course_code"];
-        string name = ctx.Request["course_name"];
-        string credits = ctx.Request["credits"];
-        using (var conn = new MySqlConnection(connStr))
+        private List<Dictionary<string, object>> GetCourses()
         {
-            conn.Open();
-            var cmd = new MySqlCommand("UPDATE courses SET course_code=@c,course_name=@n,credits=@cr WHERE course_id=@id", conn);
-            cmd.Parameters.AddWithValue("@c", code);
-            cmd.Parameters.AddWithValue("@n", name);
-            cmd.Parameters.AddWithValue("@cr", credits);
-            cmd.Parameters.AddWithValue("@id", id);
-            cmd.ExecuteNonQuery();
+            return ExecQuery("SELECT * FROM courses");
         }
-        return new { success = true };
-    }
 
-    private object DeleteCourse(HttpContext ctx)
-    {
-        string id = ctx.Request["course_id"];
-        using (var conn = new MySqlConnection(connStr))
+        private List<Dictionary<string, object>> GetAssignments()
         {
-            conn.Open();
-            // First remove assignments to avoid foreign key conflict
-            var cmd1 = new MySqlCommand("DELETE FROM student_courses WHERE course_id=@id", conn);
-            cmd1.Parameters.AddWithValue("@id", id);
-            cmd1.ExecuteNonQuery();
-
-            var cmd2 = new MySqlCommand("DELETE FROM courses WHERE course_id=@id", conn);
-            cmd2.Parameters.AddWithValue("@id", id);
-            cmd2.ExecuteNonQuery();
+            string sql = @"SELECT sc.student_id, sc.course_id, s.name AS student_name, c.course_name
+                           FROM student_courses sc
+                           JOIN students s ON sc.student_id=s.student_id
+                           JOIN courses c ON sc.course_id=c.course_id";
+            return ExecQuery(sql);
         }
-        return new { success = true };
-    }
 
-    // ---------- Assignments ----------
-    private List<object> GetAssignments()
-    {
-        var list = new List<object>();
-        using (var conn = new MySqlConnection(connStr))
+        private List<Dictionary<string, object>> ExecQuery(string sql, params (string, object)[] prms)
         {
-            conn.Open();
-            var sql = @"SELECT sc.id, s.name AS student_name, c.course_name 
-                        FROM student_courses sc
-                        JOIN students s ON sc.student_id=s.student_id
-                        JOIN courses c ON sc.course_id=c.course_id";
-            var cmd = new MySqlCommand(sql, conn);
-            var rdr = cmd.ExecuteReader();
-            while (rdr.Read())
+            var list = new List<Dictionary<string, object>>();
+            using (var conn = new MySqlConnection(connStr))
+            using (var cmd = new MySqlCommand(sql, conn))
             {
-                list.Add(new
+                foreach (var p in prms)
+                    cmd.Parameters.AddWithValue(p.Item1, p.Item2);
+
+                conn.Open();
+                using (var rd = cmd.ExecuteReader())
                 {
-                    id = rdr["id"],
-                    student_name = rdr["student_name"],
-                    course_name = rdr["course_name"]
-                });
+                    while (rd.Read())
+                    {
+                        var dict = new Dictionary<string, object>();
+                        for (int i = 0; i < rd.FieldCount; i++)
+                            dict[rd.GetName(i)] = rd.GetValue(i);
+                        list.Add(dict);
+                    }
+                }
+            }
+            return list;
+        }
+
+        private void ExecNonQuery(string sql, params (string, object)[] prms)
+        {
+            using (var conn = new MySqlConnection(connStr))
+            using (var cmd = new MySqlCommand(sql, conn))
+            {
+                foreach (var p in prms)
+                    cmd.Parameters.AddWithValue(p.Item1, p.Item2);
+                conn.Open();
+                cmd.ExecuteNonQuery();
             }
         }
-        return list;
-    }
 
-    private object AssignCourse(HttpContext ctx)
-    {
-        string sid = ctx.Request["student_id"];
-        string cid = ctx.Request["course_id"];
-        using (var conn = new MySqlConnection(connStr))
+        private void ExecNonQuery( params (string, object)[] prms)
         {
-            conn.Open();
-            var cmd = new MySqlCommand("INSERT IGNORE INTO student_courses (student_id,course_id) VALUES (@s,@c)", conn);
-            cmd.Parameters.AddWithValue("@s", sid);
-            cmd.Parameters.AddWithValue("@c", cid);
-            cmd.ExecuteNonQuery();
+            using (var conn = new MySqlConnection(connStr))
+            using (var cmd = new MySqlCommand("INSERT INTO students (rollno, name, grade) VALUES (@rollno,@name,@grade)", conn))
+            {
+                foreach (var p in prms)
+                    cmd.Parameters.AddWithValue(p.Item1, p.Item2);
+                conn.Open();
+                cmd.ExecuteNonQuery();
+            }
         }
-        return new { success = true };
-    }
 
-    private object DeleteAssignment(HttpContext ctx)
-    {
-        string id = ctx.Request["id"];
-        using (var conn = new MySqlConnection(connStr))
-        {
-            conn.Open();
-            var cmd = new MySqlCommand("DELETE FROM student_courses WHERE id=@id", conn);
-            cmd.Parameters.AddWithValue("@id", id);
-            cmd.ExecuteNonQuery();
-        }
-        return new { success = true };
+        public bool IsReusable { get { return false; } }
     }
-
-    public bool IsReusable => false;
 }
